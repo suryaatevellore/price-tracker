@@ -1,0 +1,11 @@
+# Add URLs to track (one per line)
+# Format: Name,URL or just URL
+
+# Example items:
+# iPhone 15,https://www.apple.com/shop/buy-iphone/iphone-15
+# Laptop,https://www.example.com/laptop
+# https://www.example.com/product
+
+https://www.westelm.com/products/cannellini-side-table-h12194/?pkey=sWE&sb=WE
+https://www.westelm.com/products/stowe-side-table-h3732/?pkey=sWE&sb=WE
+https://www.westelm.com/products/chadwick-side-table-h8578/?pkey=sWE&sb=WE
