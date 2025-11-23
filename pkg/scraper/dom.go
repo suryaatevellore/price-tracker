@@ -51,8 +51,8 @@ func ExtractPriceWithDOM(html string) string {
 		return price
 	}
 
-	// Fallback to original regex-based method
-	return ExtractPrice(html)
+	// No DOM-based extraction worked
+	return ""
 }
 
 // findSelectedVariantPrice looks for currently selected/displayed price (for variant-based products)
@@ -136,14 +136,21 @@ func findPriceNearProductTitle(doc *goquery.Document, html string) string {
 	// Find the element containing the product title
 	var priceNearTitle string
 	foundTitle := false
+
+	fmt.Printf("[DEBUG] Looking for product name: '%s'\n", productName)
+	fmt.Println("[DEBUG] Searching for title elements...")
+
 	doc.Find("h1, h2, h3, .product-title, .product-name, [class*='product'][class*='title'], [class*='product'][class*='name']").Each(func(i int, s *goquery.Selection) {
 		titleText := strings.TrimSpace(s.Text())
+		class, _ := s.Attr("class")
+
+		fmt.Printf("[DEBUG] Found element %d: class='%s', text='%s'\n", i, class, titleText)
 
 		// Check if this element contains the product name
 		if strings.Contains(strings.ToLower(titleText), strings.ToLower(productName)) ||
 			isSimilarProductName(titleText, productName) {
 
-			fmt.Printf("[DEBUG] Found matching product title element: '%s'\n", titleText)
+			fmt.Printf("[DEBUG] ✓ Found matching product title element: '%s'\n", titleText)
 			foundTitle = true
 
 			// Found the product title! Now find the price near it

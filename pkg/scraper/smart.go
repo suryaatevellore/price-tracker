@@ -17,9 +17,13 @@ func init() {
 }
 // FetchPriceWithSmartDOM uses browser automation with smart element waiting
 func FetchPriceWithSmartDOM(url string) (string, error) {
-	// Launch browser
+	// Launch browser with stealth settings to avoid bot detection
 	path, _ := launcher.LookPath()
-	u, err := launcher.New().Bin(path).Headless(true).Launch()
+	u, err := launcher.New().
+		Bin(path).
+		Headless(true).
+		Set("disable-blink-features", "AutomationControlled"). // Hide automation
+		Launch()
 	if err != nil {
 		return "", fmt.Errorf("failed to launch browser: %v", err)
 	}
@@ -35,11 +39,49 @@ func FetchPriceWithSmartDOM(url string) (string, error) {
 		return "", fmt.Errorf("failed to create page: %v", err)
 	}
 
+	// Set realistic user agent and viewport
+	err = page.SetUserAgent(&proto.NetworkSetUserAgentOverride{
+		UserAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+	})
+	if err != nil {
+		log.Printf("Warning: could not set user agent: %v", err)
+	}
+
+	// Set realistic viewport size
+	err = page.SetViewport(&proto.EmulationSetDeviceMetricsOverride{
+		Width:  1920,
+		Height: 1080,
+		DeviceScaleFactor: 1,
+		Mobile: false,
+	})
+	if err != nil {
+		log.Printf("Warning: could not set viewport: %v", err)
+	}
+
+	// Hide webdriver property to avoid detection
+	_, err = page.Eval(`() => {
+		Object.defineProperty(navigator, 'webdriver', {
+			get: () => false
+		});
+	}`)
+	if err != nil {
+		log.Printf("Warning: could not hide webdriver property: %v", err)
+	}
+
 	if err := page.Timeout(BrowserTimeout).WaitLoad(); err != nil {
 		return "", fmt.Errorf("failed to load page: %v", err)
 	}
 
 	log.Println("Page loaded, waiting for JavaScript to execute...")
+
+	// Check if we got blocked
+	html, _ := page.HTML()
+	if strings.Contains(html, "Access Denied") ||
+	   strings.Contains(html, "access denied") ||
+	   strings.Contains(html, "Forbidden") ||
+	   strings.Contains(html, "blocked") {
+		return "", fmt.Errorf("access denied - website blocked the browser (bot detection)")
+	}
 
 	// Wait progressively and try to find price at each stage
 	waitTimes := []time.Duration{2 * time.Second, 3 * time.Second, 2 * time.Second}
@@ -66,7 +108,7 @@ func FetchPriceWithSmartDOM(url string) (string, error) {
 
 	// Final attempt: Get HTML and use DOM parsing
 	log.Println("Direct searches failed, trying DOM parsing...")
-	html, err := page.HTML()
+	html, err = page.HTML()
 	if err != nil {
 		return "", fmt.Errorf("failed to get page HTML: %v", err)
 	}
