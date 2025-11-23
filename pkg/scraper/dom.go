@@ -16,7 +16,17 @@ func ExtractPriceWithDOM(html string) string {
 		return ExtractPrice(html)
 	}
 
-	// Strategy 0: Find product title, then find price near it (MOST ACCURATE)
+	// Strategy 0a: For sites with variant selection (hash/fragment in URL), look for selected price first
+	// These sites often have JavaScript-updated price displays
+	if strings.Contains(html, "#/") || strings.Contains(html, "variant") {
+		price := findSelectedVariantPrice(doc)
+		if price != "" {
+			fmt.Printf("[DEBUG] Found selected variant price: %s\n", price)
+			return price
+		}
+	}
+
+	// Strategy 0b: Find product title, then find price near it (MOST ACCURATE for static pages)
 	// This mimics how a human would find the price
 	price := findPriceNearProductTitle(doc, html)
 	if price != "" {
@@ -45,17 +55,87 @@ func ExtractPriceWithDOM(html string) string {
 	return ExtractPrice(html)
 }
 
+// findSelectedVariantPrice looks for currently selected/displayed price (for variant-based products)
+func findSelectedVariantPrice(doc *goquery.Document) string {
+	// Selectors for currently selected/active price elements
+	selectedPriceSelectors := []string{
+		// Current/selected price (highest priority)
+		".current-price",
+		".selected-price",
+		".active-price",
+		"[data-selected-price]",
+		// Product price in main display area
+		".product-price-container .price",
+		".product__price .price",
+		"#product-price .price",
+		// Price with "current" or "final" in class name
+		"[class*='current'][class*='price']",
+		"[class*='final'][class*='price']",
+		// Common e-commerce patterns
+		".price--current",
+		".price_current",
+		".finalPrice",
+		".final-price",
+	}
+
+	for _, selector := range selectedPriceSelectors {
+		var foundPrice string
+		doc.Find(selector).Each(func(i int, s *goquery.Selection) {
+			if i == 0 { // Take the first match only
+				// Try content attribute first
+				if content, exists := s.Attr("content"); exists && content != "" {
+					cleaned := cleanPrice(content)
+					if cleaned != "" && isReasonablePrice(cleaned) {
+						foundPrice = "$" + cleaned
+						fmt.Printf("[DEBUG] Found price in selector '%s' (content attribute): %s\n", selector, foundPrice)
+						return
+					}
+				}
+
+				// Try data-price attribute
+				if dataPrice, exists := s.Attr("data-price"); exists && dataPrice != "" {
+					cleaned := cleanPrice(dataPrice)
+					if cleaned != "" && isReasonablePrice(cleaned) {
+						foundPrice = "$" + cleaned
+						fmt.Printf("[DEBUG] Found price in selector '%s' (data-price): %s\n", selector, foundPrice)
+						return
+					}
+				}
+
+				// Try text content
+				text := strings.TrimSpace(s.Text())
+				if len(text) < 50 { // Price text should be short
+					price := extractPriceFromText(text)
+					if price != "" && isReasonablePrice(strings.TrimPrefix(price, "$")) {
+						foundPrice = price
+						fmt.Printf("[DEBUG] Found price in selector '%s' (text): %s\n", selector, foundPrice)
+						return
+					}
+				}
+			}
+		})
+
+		if foundPrice != "" {
+			return foundPrice
+		}
+	}
+
+	return ""
+}
+
 // findPriceNearProductTitle finds the product by title, then finds the price near it
 // This is the most accurate approach as it mimics human reasoning
 func findPriceNearProductTitle(doc *goquery.Document, html string) string {
 	// Extract product name from URL or page title
 	productName := extractProductNameFromPage(doc, html)
 	if productName == "" {
+		fmt.Println("[DEBUG] No product name extracted, skipping title-based matching")
 		return ""
 	}
 
 	// Find the element containing the product title
 	var priceNearTitle string
+	foundTitle := false
 	doc.Find("h1, h2, h3, .product-title, .product-name, [class*='product'][class*='title'], [class*='product'][class*='name']").Each(func(i int, s *goquery.Selection) {
 		titleText := strings.TrimSpace(s.Text())
 
@@ -63,10 +143,14 @@ func findPriceNearProductTitle(doc *goquery.Document, html string) string {
 		if strings.Contains(strings.ToLower(titleText), strings.ToLower(productName)) ||
 			isSimilarProductName(titleText, productName) {
 
+			fmt.Printf("[DEBUG] Found matching product title element: '%s'\n", titleText)
+			foundTitle = true
+
 			// Found the product title! Now find the price near it
 			// Strategy 1: Look in siblings (most common pattern)
 			price := findPriceInSiblings(s)
 			if price != "" {
+				fmt.Printf("[DEBUG] Found price in siblings: %s\n", price)
 				priceNearTitle = price
 				return
 			}
@@ -74,6 +158,7 @@ func findPriceNearProductTitle(doc *goquery.Document, html string) string {
 			// Strategy 2: Look in parent's children
 			price = findPriceInParentChildren(s)
 			if price != "" {
+				fmt.Printf("[DEBUG] Found price in parent's children: %s\n", price)
 				priceNearTitle = price
 				return
 			}
@@ -81,11 +166,18 @@ func findPriceNearProductTitle(doc *goquery.Document, html string) string {
 			// Strategy 3: Look in ancestors (up to 3 levels)
 			price = findPriceInAncestors(s, 3)
 			if price != "" {
+				fmt.Printf("[DEBUG] Found price in ancestors: %s\n", price)
 				priceNearTitle = price
 				return
 			}
+
+			fmt.Println("[DEBUG] No price found near this product title")
 		}
 	})
+
+	if !foundTitle {
+		fmt.Println("[DEBUG] No matching product title element found on page")
+	}
 
 	return priceNearTitle
 }
@@ -99,12 +191,19 @@ func extractProductNameFromPage(doc *goquery.Document, html string) string {
 		parts := strings.Split(match, "/")
 		for i := len(parts) - 1; i >= 0; i-- {
 			if parts[i] != "" && !strings.Contains(parts[i], ".") {
+				// Clean the slug - remove product ID after colon
+				productSlug := parts[i]
+				if colonIdx := strings.Index(productSlug, ":"); colonIdx > 0 {
+					productSlug = productSlug[:colonIdx]
+				}
+
 				// Clean the slug
-				name := strings.ReplaceAll(parts[i], "-", " ")
+				name := strings.ReplaceAll(productSlug, "-", " ")
 				name = strings.ReplaceAll(name, "_", " ")
 				// Remove numbers/IDs at the end
 				name = regexp.MustCompile(`\s+\d+$`).ReplaceAllString(name, "")
 				if len(name) > 3 {
+					fmt.Printf("[DEBUG] Extracted product name from URL: '%s'\n", name)
 					return name
 				}
 			}

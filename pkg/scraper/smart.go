@@ -85,7 +85,25 @@ func FetchPriceWithSmartDOM(url string) (string, error) {
 }
 
 // findPriceElementDirectly uses rod to wait for and find price elements
+// Uses the same strategy as DOM parsing: find product title, then find price near it
 func findPriceElementDirectly(page *rod.Page) string {
+	// First, get the HTML and use our proven DOM-based extraction
+	html, err := page.HTML()
+	if err == nil {
+		// Use the DOM-based product title matching (proven to work for static sites)
+		price := ExtractPriceWithDOM(html)
+		if price != "" && !strings.Contains(price, " - ") {
+			log.Printf("Found price using DOM-based product matching: %s", price)
+			return price
+		}
+	}
+
+	// Fallback: Try direct selectors if DOM parsing didn't work
+	return findPriceBySelectors(page)
+}
+
+// findPriceBySelectors tries direct CSS selectors as a fallback
+func findPriceBySelectors(page *rod.Page) string {
 	// Comprehensive list of price selectors (most specific first)
 	priceSelectors := []string{
 		// Semantic/microdata (most reliable)
