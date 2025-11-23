@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/csv"
+	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -18,7 +19,12 @@ var (
 )
 
 func main() {
+	// Define command-line flags
+	refreshInterval := flag.Duration("interval", 3*time.Hour, "Price check interval (e.g., 1h, 30m, 2h30m)")
+	flag.Parse()
+
 	log.Println("Price Tracker Starting...")
+	log.Printf("Check interval: %v\n", *refreshInterval)
 
 	// Load configuration
 	items, err := loadItems("items.txt")
@@ -54,11 +60,11 @@ func main() {
 	// Run first check immediately
 	runPriceCheck(getCurrentItems())
 
-	// Set up ticker for 3-hour intervals
-	ticker := time.NewTicker(3 * time.Hour)
+	// Set up ticker with user-specified interval
+	ticker := time.NewTicker(*refreshInterval)
 	defer ticker.Stop()
 
-	log.Println("Price tracker running. Will check prices every 3 hours. Press Ctrl+C to stop.")
+	log.Printf("Price tracker running. Will check prices every %v. Press Ctrl+C to stop.\n", *refreshInterval)
 
 	// Main event loop
 	for {
@@ -192,6 +198,8 @@ func saveResults(results []PriceResult) error {
 	// Create filename with current date
 	filename := fmt.Sprintf("prices_%s.csv", time.Now().Format("2006-01-02"))
 
+	log.Printf("Saving %d results to %s\n", len(results), filename)
+
 	// Check if file exists to determine if we need to write headers
 	fileExists := false
 	if _, err := os.Stat(filename); err == nil {
@@ -209,6 +217,7 @@ func saveResults(results []PriceResult) error {
 
 	// Write header if file is new
 	if !fileExists {
+		log.Printf("Creating new CSV file with headers\n")
 		if err := writer.Write([]string{"Timestamp", "Name", "URL", "Price", "MinPrice", "MaxPrice", "Status", "Error"}); err != nil {
 			return fmt.Errorf("failed to write header: %w", err)
 		}
@@ -231,5 +240,16 @@ func saveResults(results []PriceResult) error {
 		}
 	}
 
+	// Explicitly flush and sync to ensure data is written
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		return fmt.Errorf("failed to flush CSV writer: %w", err)
+	}
+
+	if err := file.Sync(); err != nil {
+		return fmt.Errorf("failed to sync file to disk: %w", err)
+	}
+
+	log.Printf("Successfully wrote %d records to %s\n", len(results), filename)
 	return nil
 }

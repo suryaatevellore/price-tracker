@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -59,12 +60,59 @@ func loadItems(filename string) ([]Item, error) {
 }
 
 func extractNameFromURL(url string) string {
-	// Extract a simple name from URL by taking the domain
+	// Extract a meaningful name from URL path
 	url = strings.TrimPrefix(url, "http://")
 	url = strings.TrimPrefix(url, "https://")
+
+	// Split by / to get path components
 	parts := strings.Split(url, "/")
+
+	// Try to find product name in path (usually after /products/ or similar)
+	for i, part := range parts {
+		// Look for common product path indicators
+		if part == "products" || part == "product" || part == "p" || part == "dp" || part == "item" {
+			if i+1 < len(parts) && parts[i+1] != "" {
+				productSlug := parts[i+1]
+				// Remove query parameters
+				if idx := strings.Index(productSlug, "?"); idx != -1 {
+					productSlug = productSlug[:idx]
+				}
+				// Clean up the slug: remove ID suffixes and format nicely
+				return cleanProductName(productSlug)
+			}
+		}
+	}
+
+	// Fallback: try the last meaningful path component
+	for i := len(parts) - 1; i >= 0; i-- {
+		if parts[i] != "" && !strings.Contains(parts[i], "?") {
+			return cleanProductName(parts[i])
+		}
+	}
+
+	// Last resort: use domain
 	if len(parts) > 0 {
 		return parts[0]
 	}
 	return "Unknown"
+}
+
+func cleanProductName(slug string) string {
+	// Remove common ID patterns (e.g., -h12194, -12345)
+	re := regexp.MustCompile(`-[a-z]?\d+$`)
+	slug = re.ReplaceAllString(slug, "")
+
+	// Replace hyphens and underscores with spaces
+	slug = strings.ReplaceAll(slug, "-", " ")
+	slug = strings.ReplaceAll(slug, "_", " ")
+
+	// Capitalize first letter of each word
+	words := strings.Fields(slug)
+	for i, word := range words {
+		if len(word) > 0 {
+			words[i] = strings.ToUpper(word[:1]) + word[1:]
+		}
+	}
+
+	return strings.Join(words, " ")
 }

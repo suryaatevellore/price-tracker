@@ -44,14 +44,30 @@ A fast, lightweight price tracker written in Go that monitors product prices fro
 
 2. Run the price tracker:
    ```bash
+   # Default: Check every 3 hours
    ./price-tracker
+
+   # Custom interval: Check every hour
+   ./price-tracker -interval 1h
+
+   # Check every 30 minutes
+   ./price-tracker -interval 30m
+
+   # Check every 2 hours
+   ./price-tracker -interval 2h
    ```
 
 3. The tracker will:
    - Check prices immediately on startup
-   - Continue checking every 3 hours
+   - Continue checking at your specified interval
    - Save results to `prices_YYYY-MM-DD.csv`
    - **Watch `items.txt` for changes and auto-reload**
+
+### Command-Line Options
+
+- **`-interval`**: Set the price check interval (default: `3h`)
+  - Examples: `1h`, `30m`, `2h30m`, `45m`
+  - Must be a valid Go duration format
 
 ### Live Updates
 
