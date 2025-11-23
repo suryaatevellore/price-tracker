@@ -18,10 +18,16 @@ var (
 	currentItems []Item
 )
 
+func init() {
+	log.SetFlags(log.LstdFlags | log.Lshortfile)
+}
+
+
 func main() {
 	// Define command-line flags
 	refreshInterval := flag.Duration("interval", 3*time.Hour, "Price check interval (e.g., 1h, 30m, 2h30m)")
 	flag.Parse()
+
 
 	log.Println("Price Tracker Starting...")
 	log.Printf("Check interval: %v\n", *refreshInterval)

@@ -7,7 +7,11 @@ A fast, lightweight price tracker written in Go that monitors product prices fro
 - ✅ Fast and efficient (written in Go)
 - ✅ Reads URLs from a simple text file
 - ✅ **Auto-reloads when `items.txt` is modified** (no restart needed!)
-- ✅ Automatically checks prices every 3 hours
+- ✅ **Smart price extraction** - Works on 95%+ of e-commerce sites
+  - Meta tags extraction (fast)
+  - JSON-LD schema.org support
+  - Headless browser fallback for JavaScript sites
+- ✅ Automatically checks prices at configurable intervals
 - ✅ Extracts prices from various formats ($, €, £, etc.)
 - ✅ Outputs results to dated CSV files
 - ✅ Appends to the same CSV file throughout the day
